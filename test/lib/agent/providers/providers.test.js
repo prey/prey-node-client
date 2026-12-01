@@ -55,6 +55,50 @@ describe('Providers', () => {
     });
   });
 
+  describe('get: firmware_info through the loader (partial read)', () => {
+    it('delivers the read completed with the stored values of the same machine', (done) => {
+      // eslint-disable-next-line global-require
+      const rewire = require('rewire');
+      // eslint-disable-next-line global-require
+      const utilStorage = require('../../../../lib/agent/utils/storage/utilstorage');
+      const hardware = rewire('../../../../lib/agent/providers/hardware');
+      const partial = { uuid: 'UUID-1', serial_number: 'SN1' };
+      const stored = { firmware_info: { ...partial, mb_serial: 'MB1', bios_vendor: 'AMI' } };
+      hardware.__set__('osFunctions', { get_firmware_info: (cb) => cb(null, { ...partial }) });
+      sinon.stub(utilStorage, 'getDataDbKey').callsFake((key, cb) => cb(null, [{ value: JSON.stringify(stored) }]));
+      sinon.stub(providers, 'map').callsFake((cb) => {
+        cb(null, { firmware_info: hardware.get_firmware_info });
+      });
+
+      providers.get('firmware_info', (err, result) => {
+        expect(err).to.be.null;
+        expect(result).to.deep.equal(stored.firmware_info);
+        done();
+      });
+    });
+
+    it('never delivers null values (the panel rejects them)', (done) => {
+      // eslint-disable-next-line global-require
+      const rewire = require('rewire');
+      // eslint-disable-next-line global-require
+      const utilStorage = require('../../../../lib/agent/utils/storage/utilstorage');
+      const hardware = rewire('../../../../lib/agent/providers/hardware');
+      hardware.__set__('osFunctions', {
+        get_firmware_info: (cb) => cb(null, { uuid: 'UUID-1', serial_number: null, mb_serial: null }),
+      });
+      sinon.stub(utilStorage, 'getDataDbKey').callsFake((key, cb) => cb(null, []));
+      sinon.stub(providers, 'map').callsFake((cb) => {
+        cb(null, { firmware_info: hardware.get_firmware_info });
+      });
+
+      providers.get('firmware_info', (err, result) => {
+        expect(err).to.be.null;
+        expect(result).to.deep.equal({ uuid: 'UUID-1' });
+        done();
+      });
+    });
+  });
+
   describe('get', () => {
     describe('when provider throws an exception', () => {
       it('should catch the error and not crash the process', (done) => {
@@ -307,6 +351,64 @@ describe('Providers', () => {
           // The options object must reach the platform getter, not be swallowed as a cb.
           expect(osFunctions.get_battery_status.callCount).to.equal(1);
           expect(osFunctions.get_battery_status.firstCall.args[0]).to.deep.equal({ bypassCache: true });
+          done();
+        });
+      });
+    });
+  });
+
+  describe('remove_files (OWCA-681)', () => {
+    const fs = require('fs');
+
+    // Registers a temp file the same way a real provider result does.
+    const registerFile = (name, file, done) => {
+      sinon.stub(providers, 'map').callsFake((cb) => {
+        cb(null, { [name]: (cb2) => cb2(null, { file, content_type: 'image/jpeg' }) });
+      });
+      // The file is registered right after the callbacks fire, so wait a tick.
+      providers.get(name, () => {
+        providers.map.restore();
+        setImmediate(done);
+      });
+    };
+
+    it('calls back immediately when there are no files', (done) => {
+      const unlinkStub = sinon.stub(fs, 'unlink');
+
+      providers.remove_files((err) => {
+        expect(err).to.be.undefined;
+        expect(unlinkStub.called).to.be.false;
+        done();
+      });
+    });
+
+    it('removes the registered file paths and empties the list', (done) => {
+      const unlinkStub = sinon.stub(fs, 'unlink').callsFake((file, cb) => cb());
+
+      registerFile('screenshot', '/tmp/screenshot.jpg', () => {
+        providers.remove_files((err) => {
+          expect(err).to.be.undefined;
+          expect(unlinkStub.calledOnceWith('/tmp/screenshot.jpg')).to.be.true;
+
+          // A second call must not unlink anything: the list was emptied.
+          providers.remove_files(() => {
+            expect(unlinkStub.callCount).to.equal(1);
+            done();
+          });
+        });
+      });
+    });
+
+    it('ignores files that no longer exist', (done) => {
+      sinon.stub(fs, 'unlink').callsFake((file, cb) => {
+        const err = new Error('ENOENT');
+        err.code = 'ENOENT';
+        cb(err);
+      });
+
+      registerFile('picture', '/tmp/picture.jpg', () => {
+        providers.remove_files((err) => {
+          expect(err).to.be.undefined;
           done();
         });
       });

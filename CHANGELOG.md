@@ -1,5 +1,47 @@
 # Change Log
 
+## [v1.13.44](https://github.com/prey/prey-node-client/tree/v1.13.44) (2026-11-26)
+[Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.43..v1.13.44)
+
+- Fix: `prey config` commands no longer crash with "SQLITE_MISUSE: Database is closed" or "Database handle is closed" when the local database opens slowly (for example, while an antivirus scans it). Each storage operation now uses its own database connection. This failure stopped the Windows service from reading the device key and could make an automatic upgrade fail; the agent kept running on the previous version and retried later. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: Errors reported from `prey config` commands now include the device key, read from the configuration or the local database, so they can be traced to the affected device. They also include the command that failed (for example `config settings read` or `config upgrade 1.13.44`), which was previously cut to just `config`. Flags and their values are never reported, so credentials stay out of the reports. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: The agent no longer stops working, while still appearing to run, after an error in a local database operation, and `prey config` commands no longer hang when reporting an error: every later database operation now runs, and error reports finish within 10 seconds. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: An error message containing quotes (for example `unknown option '--force'`) can no longer overwrite the configuration saved in the local database and make the agent restart repeatedly on every boot. If a saved value can't be read at startup, the agent now logs a warning and rebuilds it instead of crashing (configuration and permissions from their current values, and a new security key pair if the stored one is unreadable). ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: When the configuration saved in the local database can't be read (for example on a device damaged by the issue above), the agent now rebuilds it from `prey.conf`, keeping its keys, its control panel host and every other setting, instead of resetting it to the defaults. Before, a device pointed at another host or with custom settings lost them for good, since the defaults were later written over `prey.conf` too. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: Rebuilding that configuration no longer links the device again as a new device. `prey.conf` only gets the device key once the agent has run for 5 minutes after linking, so a device that kept restarting had none there; the agent now recovers it from the identification data saved when the device was linked. ([SoraKenji](https://github.com/SoraKenji))
+
+## [v1.13.43](https://github.com/prey/prey-node-client/tree/v1.13.43) (2026-11-25)
+[Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.42..v1.13.43)
+
+- Feat: Added a cross-platform `migrate` action (Windows, macOS and Linux) that runs the bundled `remrecovery` tool through the platform service (wpxsvc, macsvc, or pkexec on Linux), resumes an operation already in progress after a relaunch, and includes the migration result in the panel response. ([SoraKenji](https://github.com/SoraKenji))
+
+- Feat: `remrecovery` is now provided by CI from its release assets and bundled into every per-platform package, replacing the binaries previously committed to the repository. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: Stopped a macOS upgrade loop after a failed activation: the real activation error is now recorded and reported to the panel, the same failed version is retried only after a 3-hour backoff, and release packages are downloaded to a temporary `.part` file so an interrupted download is never reused. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: Avoided false "hardware changed" alerts caused by partial firmware reads on Windows (e.g. "Motherboard changed NA -> ..."): BIOS and baseboard are read independently with retries, missing fields are filled from the stored baseline, and null firmware values are never sent. Firmware filler values such as "Default string" are now reported as read. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: Windows screenshots are no longer stale: the previous capture is now removed correctly and an image is only sent when it was actually written during the current capture. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: The macOS `prey-user` helper no longer writes location or network identifiers (coordinates, SSID, BSSID, IP and MAC addresses) to `/var/log/prey.log`, which any local user can read. Failed commands now log only their size or error text, and Wi-Fi lookups log only failures and requests slower than 3.5 s. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: After a macOS upgrade, the `prey-user` daemon is now restarted so it runs the new binary right away instead of keeping the old one until a reboot. Devices left on the old daemon by an earlier upgrade recover on their own. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: Stopped `prey-user` from being restarted over and over when its binary has a modification time in the future (for example, after the system clock moved back). A daemon less than 60 seconds old is never restarted as out of date. ([SoraKenji](https://github.com/SoraKenji))
+
+- Fix: `prey config hooks set_watcher` no longer fails every hour with "Error! undefined" when `prey-user` is already up to date. ([SoraKenji](https://github.com/SoraKenji))
+
+- Chore: Bumped the bundled Node.js to 26.13.1 and dropped Windows x86 packaging, since Node no longer ships win-x86 binaries. The build now fails on bad Node downloads. ([SoraKenji](https://github.com/SoraKenji))
+
+- Chore: Updated wpxsvc to version 2.0.37 and the macOS `prey-user` helper to 1.1.0. ([SoraKenji](https://github.com/SoraKenji))
+
+- Chore: Updated dependencies to address security advisories (systeminformation 5.33.19, qs, ip-address, serialize-javascript and markdown-it). ([SoraKenji](https://github.com/SoraKenji))
+
 ## [v1.13.42](https://github.com/prey/prey-node-client/tree/v1.13.42) (2026-10-22)
 [Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.41..v1.13.42)
 

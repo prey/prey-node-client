@@ -86,7 +86,6 @@ build() {
 	pack mac x64
 	pack mac arm64
 
-	pack windows x86
 	pack windows x64
 
 	pack linux x64
@@ -103,13 +102,12 @@ zip_file() {
 	elif [ "$OS" = 'windows' ]; then
 		rm -rf "$FOLDER/node_modules/sqlite3/build/Release/node_sqlite3.node"
 
-		if [ "$ARCH" == "x86" ]; then
-			cp -R "$CURRENT_PATH/tools/sqlite3/windows/napi-v6-win32-unknown-ia32/node_sqlite3.node" "$FOLDER/node_modules/sqlite3/build/Release/"
-		fi
 		if [ "$ARCH" == "x64" ]; then
 			cp -R "$CURRENT_PATH/tools/sqlite3/windows/napi-v6-win32-unknown-x64/node_sqlite3.node" "$FOLDER/node_modules/sqlite3/build/Release/"
 		fi
+		cp "$CURRENT_PATH/tools/remrecovery/windows/$ARCH/remrecovery.exe" "$FOLDER/bin/remrecovery.exe" || abort "remrecovery missing for windows/$ARCH"
 		zip -9 -r "$ZIP" "$FOLDER" -x \*.sh \*linux/* \*mac/* \*darwin/* 1>/dev/null
+		rm -f "$FOLDER/bin/remrecovery.exe"
 
 	elif [ "$OS" = 'mac' ]; then
 		rm -rf "$FOLDER/node_modules/sqlite3/build/Release/node_sqlite3.node"
@@ -119,15 +117,32 @@ zip_file() {
 		if [ "$ARCH" == "arm64" ]; then
 			cp -R "$CURRENT_PATH/tools/sqlite3/mac/napi-v6-darwin-unknown-arm64/node_sqlite3.node" "$FOLDER/node_modules/sqlite3/build/Release/"
 		fi
+		cp "$CURRENT_PATH/tools/remrecovery/mac/$ARCH/remrecovery" "$FOLDER/bin/remrecovery" || abort "remrecovery missing for mac/$ARCH"
+		chmod 0755 "$FOLDER/bin/remrecovery"
 		zip -9 -r "$ZIP" "$FOLDER" -x \*.cmd \*.exe \*.dll \*windows/* \*linux/* 1>/dev/null
+		rm -f "$FOLDER/bin/remrecovery"
 	elif [ "$OS" = 'linux' ]; then
 		rm -rf "$FOLDER/node_modules/sqlite3/build/Release/node_sqlite3.node"
 		cp -R "$CURRENT_PATH/tools/sqlite3/linux/napi-v6-linux-x64/node_sqlite3.node" "$FOLDER/node_modules/sqlite3/build/Release/"
+		cp "$CURRENT_PATH/tools/remrecovery/linux/$ARCH/remrecovery" "$FOLDER/bin/remrecovery" || abort "remrecovery missing for linux/$ARCH"
+		cp "$CURRENT_PATH/tools/remrecovery/linux/$ARCH/remrecovery.sig" "$FOLDER/bin/remrecovery.sig" || abort "remrecovery.sig missing for linux/$ARCH"
+		chmod 0755 "$FOLDER/bin/remrecovery"
 		zip -9 -r "$ZIP" "$FOLDER" -x \*.cmd \*.exe \*.dll \*windows/* \*mac/* \*darwin/* 1>/dev/null
+		rm -f "$FOLDER/bin/remrecovery" "$FOLDER/bin/remrecovery.sig"
 	fi
 
 	mv "$ROOT/$ZIP" "$VERSION_PATH"
 	echo "$VERSION_PATH/$ZIP"
+}
+
+# Aborts unless $1 exists and is big enough to be a real Node binary
+# (a saved HTTP error page is only a few bytes).
+check_node_bin() {
+	local bin="$1"
+	[ -f "$bin" ] || abort "Node binary not found: $bin"
+	local size
+	size=$(wc -c <"$bin" | tr -d ' ')
+	[ "$size" -ge 1048576 ] || abort "Node binary looks invalid (${size} bytes): $bin"
 }
 
 pack() {
@@ -138,10 +153,12 @@ pack() {
 	[ "$OS" = "windows" ] && NODE_BIN="node.exe"
 
 	if [ "$OS" == "windows" ]; then
+		check_node_bin "$CURRENT_PATH/node/${NODE_AGENT_WINDOWS_VER}/${ARCH}/${NODE_BIN}"
 		cp "$CURRENT_PATH/node/${NODE_AGENT_WINDOWS_VER}/${ARCH}/${NODE_BIN}" "${ROOT}/${FOLDER}/bin"
 	fi
 
 	if [ "$OS" != "windows" ]; then
+		check_node_bin "$CURRENT_PATH/node/${NODE_AGENT_UNIX_VER}/${ARCH}/${NODE_BIN}"
 		cp "$CURRENT_PATH/node/${NODE_AGENT_UNIX_VER}/${ARCH}/${NODE_BIN}" "${ROOT}/${FOLDER}/bin"
 		mv "${ROOT}/${FOLDER}/bin/node.${OS}" "${ROOT}/${FOLDER}/bin/node"
 	fi
