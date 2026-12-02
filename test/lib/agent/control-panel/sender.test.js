@@ -1,8 +1,13 @@
+/* eslint-disable no-unused-expressions */
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-undef */
 const { expect } = require('chai');
 const sinon = require('sinon');
 const rewire = require('rewire');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const multipart = require('needle/lib/multipart');
 
 describe('sender.notify_action migrate', () => {
   it('sends the operation as the reason', () => {
@@ -64,7 +69,7 @@ describe('sender empty multipart reports', () => {
     });
   });
 
-  [{ a: 1 }, { a: null }, { a: { b: 'x' } }, { file: { file: '/tmp/x', content_type: 'image/jpeg' } }].forEach((data) => {
+  [{ a: 1 }, { a: null }, { a: { b: 'x' } }, { file: { buffer: Buffer.from('x'), content_type: 'image/jpeg' } }].forEach((data) => {
     it(`posts the report for ${JSON.stringify(data)}`, (done) => {
       const makeRequest = sender.__get__('make_request');
       makeRequest('reports', data, {}, (err) => {
@@ -85,5 +90,86 @@ describe('sender empty multipart reports', () => {
   it('posts a non-empty stolen report through send_report', () => {
     sender.send_report('stolen', { geo: { lat: 1, lng: 2 } });
     expect(report.calledOnce).to.be.true;
+  });
+});
+
+describe('sender report file parts', () => {
+  let sender;
+  let report;
+  let tmpDir;
+  let shot;
+
+  beforeEach(() => {
+    sender = rewire('../../../../lib/agent/control-panel/sender');
+    report = sinon.stub().callsFake((data, opts, cb) => cb(null, { statusCode: 200, body: '', headers: {} }));
+    sender.__set__('logger', {
+      info: sinon.stub(), warn: sinon.stub(), error: sinon.stub(), debug: sinon.stub(),
+    });
+    sender.__set__('api', { push: { methods: { report } }, keys: { get: () => ({ device: 'd' }) } });
+    sender.__set__('bus', { emit: sinon.stub() });
+    sender.__set__('send_status_info', false);
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prey-sender-'));
+    shot = path.join(tmpDir, 'screenshot.jpg');
+    fs.writeFileSync(shot, 'jpeg-bytes');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const makeRequest = (data, cb) => sender.__get__('make_request')('reports', data, {}, cb);
+
+  it('sends a file part as a buffer with its file name, without touching the input', (done) => {
+    const data = { geo: { lat: 1 }, screenshot: { file: shot, content_type: 'image/jpeg' } };
+    makeRequest(data, (err) => {
+      expect(err).to.be.null;
+      const sent = report.firstCall.args[0];
+      expect(sent.screenshot).to.deep.equal({
+        buffer: Buffer.from('jpeg-bytes'), content_type: 'image/jpeg', filename: 'screenshot.jpg',
+      });
+      expect(sent.geo).to.deep.equal({ lat: 1 });
+      expect(data.screenshot).to.deep.equal({ file: shot, content_type: 'image/jpeg' });
+      done();
+    });
+  });
+
+  it('drops a file removed before the upload and posts the rest', (done) => {
+    const data = {
+      geo: { lat: 1 },
+      screenshot: { file: path.join(tmpDir, 'gone.jpg'), content_type: 'image/jpeg' },
+      picture: { file: shot, content_type: 'image/jpeg' },
+    };
+    makeRequest(data, (err) => {
+      expect(err).to.be.null;
+      const sent = report.firstCall.args[0];
+      expect(sent).to.not.have.property('screenshot');
+      expect(sent.picture.buffer.toString()).to.equal('jpeg-bytes');
+      done();
+    });
+  });
+
+  it('skips the report when its only file is gone', (done) => {
+    makeRequest({ screenshot: { file: path.join(tmpDir, 'gone.jpg'), content_type: 'image/jpeg' } }, (err) => {
+      expect(err).to.be.an('error');
+      expect(err.level).to.exist;
+      expect(report.called).to.be.false;
+      done();
+    });
+  });
+
+  it('builds a multipart body needle accepts from a report sent through send_report', (done) => {
+    report.callsFake((data) => {
+      multipart.build(data, 'b', (err, body) => {
+        expect(err).to.be.null;
+        expect(body).to.include('filename="screenshot.jpg"');
+        expect(body).to.include('jpeg-bytes');
+        expect(body).to.not.include('gone.jpg');
+        done();
+      });
+    });
+    sender.send_report('stolen', {
+      screenshot: { file: shot, content_type: 'image/jpeg' },
+      picture: { file: path.join(tmpDir, 'gone.jpg'), content_type: 'image/jpeg' },
+    });
   });
 });

@@ -9,6 +9,8 @@
 
 - Fix: A `migrate` response sent again after the agent restarted keeps its status: a started or launched migration is no longer reported as `failed`, and a failed one keeps its error token as the reason. An error message containing quotes can no longer prevent a response from being saved for a later retry. ([SoraKenji](https://github.com/SoraKenji))
 
+- Fix: The agent no longer crashes when a screenshot or webcam picture is removed before its report is uploaded (for example, on Windows a new screenshot replaces the previous file). The missing file is left out of the report and the rest is still sent. ([SoraKenji](https://github.com/SoraKenji))
+
 ## [v1.13.44](https://github.com/prey/prey-node-client/tree/v1.13.44) (2026-11-26)
 [Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.43..v1.13.44)
 
