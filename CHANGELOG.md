@@ -7,6 +7,8 @@
 
 - Fix: An action response that is sent again (because the panel did not confirm it, or after the agent restarted) now keeps the reason it was first sent with. Before, a resent response lost it, so a started migration could look like a manual stop. ([SoraKenji](https://github.com/SoraKenji))
 
+- Fix: A `migrate` response sent again after the agent restarted keeps its status: a started or launched migration is no longer reported as `failed`, and a failed one keeps its error token as the reason. An error message containing quotes can no longer prevent a response from being saved for a later retry. ([SoraKenji](https://github.com/SoraKenji))
+
 ## [v1.13.44](https://github.com/prey/prey-node-client/tree/v1.13.44) (2026-11-26)
 [Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.43..v1.13.44)
 

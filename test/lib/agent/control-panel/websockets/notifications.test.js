@@ -45,7 +45,18 @@ describe('notifyAction migrate', () => {
     });
     const stored = ctx.storage.do.firstCall.args[1].data;
     expect(stored.status).to.equal('failed');
-    expect(JSON.parse(stored.reason)).to.equal('linux_user_cancelled');
+    // No reason column: the reload rebuilds the reason from the stored message.
+    expect(stored).to.not.have.property('reason');
+    expect(JSON.parse(stored.error).message).to.equal('linux_user_cancelled');
+  });
+
+  it('does not turn a migrate into failed on an error without a message', () => {
+    const ctx = context();
+    notifications.notifyAction(ctx, {
+      status: 'started', id: '42', action: 'migrate', err: /** @type {any} */ ('null'),
+    });
+    const { body } = ctx.responseQueue.addToQueue.firstCall.args[0];
+    expect(body.status).to.equal('started');
   });
 
   it('keeps a Linux success as stopped with the phase object', () => {
