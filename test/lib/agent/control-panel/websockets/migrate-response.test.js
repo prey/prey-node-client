@@ -115,6 +115,32 @@ describe('migrate response through hooks and the response queue', () => {
       expect(sentBodies()).to.deep.equal([{ command: 'failed', target: 'migrate', status: 'failed' }]);
     });
 
+    it('resends a fullwipe failure with its target', () => {
+      const err = Object.assign(new Error('boom'), { code: 5 });
+      emitThenRestart('stopped', 'cmd-6', 'fullwipe', { target: 'fullwipe' }, err);
+      retry();
+      expect(sentBodies()).to.deep.equal([{
+        command: 'stopped', status: 'stopped', reason: { status_code: 5, status_msg: 'boom' }, target: 'fullwipe',
+      }]);
+    });
+
+    it('loads a row without a stored target with null opts', () => {
+      load([asStored({
+        id: 'resp-1', action_id: 'cmd-7', opts: null, out: null, error: null, status: 'started', action: 'alarm', time: new Date().toISOString(),
+      })]);
+      expect(responseQueue.getQueue()[0].opts).to.equal(null);
+    });
+
+    it('deletes a row whose time cannot be parsed instead of keeping it forever', () => {
+      const rows = [asStored({
+        id: 'resp-bad', action_id: 'cmd-8', opts: null, out: null, error: null, status: 'started', action: 'alarm', time: null,
+      })];
+      const db = { do: sinon.stub().callsFake((action, opts, cb) => { if (action === 'all') cb(null, rows); }) };
+      responseQueue.loadFromStorage(db, { MAX_RESPONSE_AGE: 60 * 60 * 1000 }, () => {});
+      expect(responseQueue.getQueue()).to.have.length(0);
+      expect(db.do.calledWith('del', { type: 'responses', id: 'resp-bad' })).to.equal(true);
+    });
+
     it('ignores an unparsable stored out', () => {
       load([asStored({
         id: 'resp-1', action_id: 'cmd-5', opts: 'migrate', out: '{not json', error: null, status: 'stopped', action: 'migrate', time: new Date().toISOString(),

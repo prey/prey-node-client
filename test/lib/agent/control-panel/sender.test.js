@@ -157,6 +157,26 @@ describe('sender report file parts', () => {
     });
   });
 
+  it('calls back with the error when posting throws after the files were read', (done) => {
+    report.callsFake(() => { throw new Error('Both API and Device keys are needed.'); });
+    makeRequest({ screenshot: { file: shot, content_type: 'image/jpeg' } }, (err) => {
+      expect(err).to.be.an('error');
+      expect(err.message).to.equal('Both API and Device keys are needed.');
+      expect(sender.__get__('logger').error.calledOnce).to.be.true;
+      done();
+    });
+  });
+
+  it('does not throw from the file callback when send_report posts and the post throws', (done) => {
+    report.callsFake(() => { throw new Error('boom'); });
+    const { error } = sender.__get__('logger');
+    error.callsFake(() => {
+      // Reached only if the throw was caught; an uncaught one fails the run.
+      setImmediate(done);
+    });
+    sender.send_report('stolen', { screenshot: { file: shot, content_type: 'image/jpeg' } });
+  });
+
   it('builds a multipart body needle accepts from a report sent through send_report', (done) => {
     report.callsFake((data) => {
       multipart.build(data, 'b', (err, body) => {
