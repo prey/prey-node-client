@@ -27,11 +27,83 @@ describe('notifyAction migrate', () => {
     expect(sent.body.reason).to.deep.equal({ phase: 'launched', operation_id: 'op1' });
   });
 
-  it('keeps the token as the reason on error', () => {
+  it('reports an error as failed with the token as the reason', () => {
     const ctx = context();
     notifications.notifyAction(ctx, {
       status: 'stopped', id: '42', action: 'migrate', err: new Error('download_failed'), out: { phase: 'failed', operation_id: 'op1' },
     });
-    expect(ctx.responseQueue.addToQueue.firstCall.args[0].body.reason).to.equal('download_failed');
+    const { body } = ctx.responseQueue.addToQueue.firstCall.args[0];
+    expect(body).to.deep.equal({
+      command: 'failed', target: 'migrate', status: 'failed', reason: 'download_failed',
+    });
+  });
+
+  it('stores the failed status so a reload resends it', () => {
+    const ctx = context();
+    notifications.notifyAction(ctx, {
+      status: 'stopped', id: '42', action: 'migrate', err: new Error('linux_user_cancelled'),
+    });
+    const stored = ctx.storage.do.firstCall.args[1].data;
+    expect(stored.status).to.equal('failed');
+    expect(JSON.parse(stored.reason)).to.equal('linux_user_cancelled');
+  });
+
+  it('keeps a Linux success as stopped with the phase object', () => {
+    const ctx = context();
+    notifications.notifyAction(ctx, {
+      status: 'stopped', id: '42', action: 'migrate', out: { phase: 'launching' },
+    });
+    const { body } = ctx.responseQueue.addToQueue.firstCall.args[0];
+    expect(body.status).to.equal('stopped');
+    expect(body.reason).to.deep.equal({ phase: 'launching' });
+  });
+
+  it('keeps already_migrated as a stopped success', () => {
+    const ctx = context();
+    const out = { phase: 'failed', operation_id: 'op1', already_migrated: true };
+    notifications.notifyAction(ctx, {
+      status: 'stopped', id: '42', action: 'migrate', out,
+    });
+    const { body } = ctx.responseQueue.addToQueue.firstCall.args[0];
+    expect(body.status).to.equal('stopped');
+    expect(body.reason).to.deep.equal(out);
+  });
+
+  it('keeps a manual stop as stopped without a reason', () => {
+    const ctx = context();
+    notifications.notifyAction(ctx, { status: 'stopped', id: '42', action: 'migrate' });
+    const { body } = ctx.responseQueue.addToQueue.firstCall.args[0];
+    expect(body.status).to.equal('stopped');
+    expect(body).to.not.have.property('reason');
+  });
+});
+
+describe('notifyAction other actions', () => {
+  it('still reports an error as stopped', () => {
+    const ctx = context();
+    notifications.notifyAction(ctx, {
+      status: 'stopped', id: '7', action: 'lock', err: new Error('boom'),
+    });
+    const { body } = ctx.responseQueue.addToQueue.firstCall.args[0];
+    expect(body.status).to.equal('stopped');
+    expect(body.reason).to.equal('boom');
+  });
+});
+
+describe('notifyAction retry', () => {
+  it('keeps the reason of the queued response when the retry carries none', () => {
+    const ctx = context();
+    ctx.ws.readyState = 1;
+    ctx.responseQueue.findInQueue.returns({
+      id: 'r1',
+      body: {
+        command: 'stopped', target: 'migrate', status: 'stopped', reason: { phase: 'launching' },
+      },
+    });
+    notifications.notifyAction(ctx, {
+      status: 'stopped', id: '42', action: 'migrate', respId: 'r1', fromWithin: true,
+    });
+    const sent = JSON.parse(ctx.ws.send.firstCall.args[0]);
+    expect(sent.body.reason).to.deep.equal({ phase: 'launching' });
   });
 });
