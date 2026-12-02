@@ -15,6 +15,8 @@
 
 - Fix: Rebuilding that configuration no longer links the device again as a new device. `prey.conf` only gets the device key once the agent has run for 5 minutes after linking, so a device that kept restarting had none there; the agent now recovers it from the identification data saved when the device was linked. ([SoraKenji](https://github.com/SoraKenji))
 
+- Fix: Updated `ws` to 8.23.0, so a flood of WebSocket pings can no longer exhaust the agent's memory (GHSA-37g9-w4hg-h9qr). The `tar` override is now `^7.5.24`, which keeps it below 8.0.0: tar 8 breaks the sqlite3 and node-gyp build-from-source fallback. ([SoraKenji](https://github.com/SoraKenji))
+
 ## [v1.13.43](https://github.com/prey/prey-node-client/tree/v1.13.43) (2026-11-25)
 [Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.42..v1.13.43)
 
