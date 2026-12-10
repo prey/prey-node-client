@@ -632,7 +632,7 @@ describe('WebSocket Module', () => {
         // Should complete without error
       });
 
-      it('should parse reason from JSON string', () => {
+      it('should parse the stored error, and drop a "null" one', () => {
         const storedResponses = [
           {
             id: 'stored-1',
@@ -641,7 +641,16 @@ describe('WebSocket Module', () => {
             action_id: '123',
             time: recentTime,
             retries: 0,
-            reason: '{"message":"Error occurred"}',
+            error: '{"message":"Error occurred"}',
+          },
+          {
+            id: 'stored-2',
+            status: 'stopped',
+            action: 'lock',
+            action_id: '124',
+            time: recentTime,
+            retries: 0,
+            error: 'null',
           },
         ];
         const mockStorageLoad = {
@@ -655,7 +664,8 @@ describe('WebSocket Module', () => {
         responseQueueRewired.loadFromStorage(mockStorageLoad, mockConstants, () => {});
 
         const queue = responseQueueRewired.getQueue();
-        expect(queue.length).to.be.greaterThan(0);
+        expect(queue[0].error).to.deep.equal({ message: 'Error occurred' });
+        expect(queue[1].error).to.equal(null);
       });
     });
   });

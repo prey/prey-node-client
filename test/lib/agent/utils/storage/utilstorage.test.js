@@ -85,6 +85,38 @@ describe('WiFi Data Module', () => {
     });
   });
 
+  describe('saveDataWifi with invalid stored data', () => {
+    const invalidValues = [
+      ['the string "null"', 'null'],
+      ['a SQL NULL', null],
+      ['invalid JSON', '{not json'],
+      ['an object without dataWifi', JSON.stringify({ foo: 1 })],
+      ['a non-array dataWifi', JSON.stringify({ dataWifi: 'x' })],
+    ];
+
+    invalidValues.forEach(([label, value]) => {
+      it(`should reset the stored list when the value is ${label}`, () => {
+        const mockDataWifi = { ssid: 'TestWiFi', signal: -50 };
+
+        storageDoStub
+          .onFirstCall()
+          .callsFake((operation, query, callback) => {
+            callback(null, [{ value }]);
+          })
+          .onSecondCall()
+          .callsFake((operation, updateData, callback) => {
+            expect(operation).to.equal('update');
+            expect(updateData.id).to.equal('wifiDataStored');
+            expect(JSON.parse(updateData.values)).to.deep.equal({ dataWifi: [mockDataWifi] });
+            callback(null);
+          });
+
+        expect(() => saveDataWifi(mockDataWifi)).to.not.throw();
+        expect(storageDoStub.calledTwice).to.be.true;
+      });
+    });
+  });
+
   describe('retrieveDataWifi function', () => {
     it('should return stored WiFi data if it exists', (done) => {
       const storedData = JSON.stringify({ dataWifi: [{ ssid: 'TestWiFi', signal: -50 }] });

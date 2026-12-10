@@ -607,6 +607,26 @@ describe('storage_fns', () => {
       );
     });
 
+    it('escapes quotes in a stored response error', (done) => {
+      const error = JSON.stringify({ message: "unknown option '--force'" });
+      storage.storage_fns.set(
+        {
+          type: 'responses',
+          id: 'r1',
+          data: {
+            action_id: 'a1', opts: null, out: null, error, status: 'failed', action: 'migrate', time: 't',
+          },
+        },
+        (err) => {
+          expect(err).to.be.null;
+          const sql = dbInstance.run.secondCall.args[0];
+          expect(sql).to.include(`'${error.replace(/'/g, "''")}'`);
+          expect(sql).to.include("'null', 'null'");
+          done();
+        },
+      );
+    });
+
     it('escapes quotes in the value and the id on update', (done) => {
       storage.storage_fns.update(
         { type: 'keys', id: "q'id", columns: 'value', values: "x' --" },
