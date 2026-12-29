@@ -1,5 +1,12 @@
 # Change Log
 
+## [v1.13.46](https://github.com/prey/prey-node-client/tree/v1.13.46) (2026-12-23)
+[Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.45..v1.13.46)
+
+- Fix: A `versions/<version>` folder left by a failed upgrade no longer blocks the automatic update. Before, the agent answered "already installed" on every attempt and only removed the folder on some of them, so a device could run out of attempts and stop updating. Now the folder is removed before the download, or renamed to `<version>.stale-<timestamp>` when it can't be removed (for example, a file locked on Windows); renamed folders are deleted on the next upgrade attempt. If it can be neither removed nor renamed, the error is reported to the panel and the upgrade is retried after the 3-hour backoff. The running version and the one `current` points to are never touched. This only protects devices that already run 1.13.46: a device on an older version with a stuck folder needs an `upgrade delete` command for that version from the panel, and a device that reached the 60-attempt limit needs `upgrade reset`. ([SoraKenji](https://github.com/SoraKenji))
+- Fix: Hardened the automatic update. Two upgrade processes can no longer work on the same version at once; the agent restarts when the new version is already current but the old one is still running; `upgrade delete` and `upgrade activate` only accept an `X.Y.Z` version, and `delete` refuses the one in use; on Windows, a new version folder that can't be moved into place is reported as an error instead of a success; a download that receives no data for 60 seconds fails instead of hanging; the panel gets the real reason of permission errors, plus the success event of upgrades that had an earlier error; and a failed upgrade is no longer logged as "Version already installed" when its folder is still there. ([SoraKenji](https://github.com/SoraKenji))
+- Fix: On macOS, the upgrade no longer writes the arguments of every running process, which may hold secrets, to `/tmp/prey_upgrade_debug.log`. The file left by earlier versions is deleted when this version is activated, and the new one can only be read by its owner. ([SoraKenji](https://github.com/SoraKenji))
+
 ## [v1.13.45](https://github.com/prey/prey-node-client/tree/v1.13.45) (2026-12-01)
 [Full Changelog](https://github.com/prey/prey-node-client/compare/v1.13.44..v1.13.45)
 

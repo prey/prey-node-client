@@ -94,6 +94,22 @@ describe('conf/install activate_new_version rollback', () => {
     });
   });
 
+  it('logs that the new version folder could not be removed during rollback', (done) => {
+    runSyncedStub.callsFake((bin, args, opts, cb) => cb(null, 1));
+    removeStub.callsFake((v, cb) => cb(new Error('EBUSY: resource busy')));
+
+    install.activate_new_version(NEW_VERSION, () => {
+      // recordActivationFailure catches throws from its callback, so hand the result to done
+      const logged = logStub.getCalls().map((c) => c.args[0]).join('\n');
+      try {
+        expect(logged).to.contain(`Rollback: could not remove ${NEW_VERSION}: EBUSY: resource busy`);
+        done();
+      } catch (e) {
+        done(e);
+      }
+    });
+  });
+
   it('does not roll back on successful activation', (done) => {
     runSyncedStub.callsFake((bin, args, opts, cb) => cb(null, 0));
 
